@@ -1,10 +1,10 @@
-/* CineJoy downloader v2 — drop-in replacement, does not touch app.js */
+/* CineJoy downloader v3 — mirrors: vidfast / vidsrc.mov / 2embed. Drop-in, app.js untouched. */
 (() => {
   'use strict';
   if (window.__cjDl) return;
   window.__cjDl = true;
 
-  /* ---------- styles injected, no css edits needed ---------- */
+  /* ---------- styles ---------- */
   const st = document.createElement('style');
   st.textContent = `
   .qrow button.pick{border-color:#95ff50;background:#95ff5018}
@@ -28,7 +28,7 @@
   .player video{position:absolute;inset:0;width:100%;height:100%;background:#000;object-fit:contain}`;
   document.head.appendChild(st);
 
-  /* ---------- config ---------- */
+  /* ---------- sources (no braflix) ---------- */
   const HOSTS = ['https://dl.vidfast.pro', 'https://dl.vidsrc.mov', 'https://dl.2embed.cc'];
   const PROXIES = [
     u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
@@ -143,7 +143,6 @@
     let cancelled = false;
     document.getElementById('stop').onclick = () => { cancelled = true; ctl.abort(); };
 
-    // put a live card in Downloads right away
     const base = {
       key, type, id, quality, title,
       overview: d.overview || '', year: year(d.release_date || d.first_air_date),
@@ -155,7 +154,7 @@
     await dlPut(base).catch(() => { });
     paintCard(key, 0, 'downloading');
 
-    let blob = null, lastErr = null;
+    let blob = null;
     for (const url of candidates(type, id, s, e, quality)) {
       if (cancelled) break;
       try {
@@ -167,10 +166,7 @@
           paintCard(key, pct, 'downloading');
         }, ctl.signal);
         break;
-      } catch (err) {
-        if (cancelled) break;
-        lastErr = err;
-      }
+      } catch { if (cancelled) break; }
     }
 
     if (cancelled) {
@@ -182,7 +178,6 @@
     }
 
     if (!blob) {
-      // last resort: let the phone's download manager take it
       const url = fileUrl(type, id, s, e, quality, HOSTS[0]);
       const a = document.createElement('a');
       a.href = url; a.download = fileName(title, base.year, quality); a.rel = 'noopener';
@@ -195,7 +190,6 @@
       return;
     }
 
-    /* finished — save copy to the phone, keep blob for offline play */
     const name = fileName(title, base.year, quality);
     const objUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -231,20 +225,17 @@
     const bar = el.querySelector('.prog i');
     if (bar) bar.style.width = pct + '%';
     const ov = el.querySelector('.st');
-    if (ov) {
-      if (state === 'downloading') { ov.style.display = 'grid'; ov.innerHTML = `<span>${Math.floor(pct)}%</span>`; }
-      else if (state === 'done') { ov.style.display = 'none'; }
-      else { ov.style.display = 'none'; }
-    }
+    if (!ov) return;
+    if (state === 'downloading') { ov.style.display = 'grid'; ov.innerHTML = `<span>${Math.floor(pct)}%</span>downloading`; }
+    else ov.style.display = 'none';
   }
 
-  /* ---------- card render with progress ---------- */
+  /* ---------- cards with progress ---------- */
   window.dlCard = function (i) {
     if (!origCard) return '';
     let html = origCard(i);
     if (i.status === 'downloading') {
       html = html.replace('<img', `<div class="prog"><i style="width:${i.progress || 0}%"></i></div><div class="st"><span>${Math.floor(i.progress || 0)}%</span>downloading</div><img`);
-      html = html.replace('<span class="q">', `<span class="q" style="opacity:.9">`);
     }
     return html;
   };
@@ -256,13 +247,13 @@
     });
   };
 
-  /* ---------- play local file when we have one ---------- */
+  /* ---------- play the local file when we have one ---------- */
   window.openPlayer = async function (type, id, title, d, rec) {
     let r = rec && rec.blob ? rec : null;
     if (!r) { try { r = await dlHas(`${type}:${id}`); } catch { } }
     if (!r || !r.blob) return origOpen ? origOpen.apply(window, arguments) : null;
 
-    blink && blink();
+    if (window.blink) blink();
     const p = document.getElementById('player');
     const url = URL.createObjectURL(r.blob);
     p.hidden = false;
@@ -281,4 +272,39 @@
     };
     history.pushState({ player: 1 }, '');
   };
+
+  /* ---------- app self-update ---------- */
+  (function updates() {
+    if (!('serviceWorker' in navigator)) return;
+    let banner = null;
+    const show = () => {
+      if (banner) return;
+      banner = document.createElement('button');
+      banner.textContent = 'New version ready — tap to update';
+      banner.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:150px;z-index:500;padding:12px 18px;border-radius:999px;background:#95ff50;color:#08170a;font-weight:800;font-size:13px;box-shadow:0 10px 30px #000a';
+      banner.onclick = async () => {
+        banner.textContent = 'Updating…';
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        else location.reload();
+      };
+      document.body.appendChild(banner);
+    };
+    navigator.serviceWorker.ready.then(reg => {
+      if (reg.waiting) show();
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => { if (nw.state === 'installed') show(); });
+      });
+      const check = () => reg.update().catch(() => { });
+      setInterval(check, 30 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+      window.addEventListener('online', check);
+    });
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!document.getElementById('player')?.hidden) return;
+      location.reload();
+    });
+  })();
 })();
