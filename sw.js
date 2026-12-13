@@ -1,4 +1,4 @@
-const V = 'cj-v4';
+const V = 'cj-v5';
 const SHELL = ['./', './index.html', './style.css', './app.js', './manifest.json', './logo.svg', './404.html'];
 
 self.addEventListener('install', e => {
