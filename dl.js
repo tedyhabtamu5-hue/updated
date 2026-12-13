@@ -29,7 +29,7 @@
   document.head.appendChild(st);
 
   /* ---------- config ---------- */
-  const HOSTS = ['https://dl.vidsrc.party', 'https://dl.vidfast.pro'];
+  const HOSTS = ['https://dl.vidfast.pro', 'https://dl.vidsrc.mov', 'https://dl.2embed.cc'];
   const PROXIES = [
     u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
     u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u)
