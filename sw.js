@@ -1,5 +1,5 @@
 const V = 'cj-v5';
-const SHELL = ['./', './index.html', './style.css', './app.js', './manifest.json', './logo.svg', './404.html'];
+const SHELL = ['./', './index.html', './style.css', './app.js', './dl.js', './manifest.json', './logo.svg', './404.html'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -17,11 +17,16 @@ self.addEventListener('activate', e => {
   })());
 });
 
+self.addEventListener('message', e => {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
+  /* navigations: network first, cached shell as fallback — never a 404 screen */
   if (req.mode === 'navigate') {
     e.respondWith((async () => {
       try {
@@ -37,6 +42,7 @@ self.addEventListener('fetch', e => {
     return;
   }
 
+  /* images + tmdb: cache first, refresh in background */
   const isImg = req.destination === 'image' || /\.(jpg|jpeg|png|webp|svg)$/i.test(url.pathname);
   const isApi = url.hostname === 'api.themoviedb.org';
 
@@ -52,6 +58,7 @@ self.addEventListener('fetch', e => {
     return;
   }
 
+  /* everything else: stale while revalidate */
   e.respondWith((async () => {
     const hit = await caches.match(req);
     const net = fetch(req).then(async r => {
